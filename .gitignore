@@ -1,0 +1,101 @@
+# Build directories
+build/
+cmake-build-*/
+out/
+bin/
+lib/
+obj/
+
+# Visual Studio
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+CMakeUserPresets.json
+*.cmake
+!CMakeLists.txt
+
+# Compiled files
+*.exe
+*.exe.manifest
+*.dll
+*.so
+*.dylib
+*.lib
+*.a
+*.o
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.map
+
+# Model files (large files)
+*.gguf
+*.bin
+*.pt
+*.pth
+*.safetensors
+models/
+*.onnx
+# Debug/Release directories
+Debug/
+Release/
+x64/
+x86/
+Win32/
+*/Debug/
+*/Release/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.bak
+*.tmp
+
+# Logs and results
+*.log
+*.csv
+benchmark_results.txt
+perf_*.json
+results/
+
+# Environment files
+.env
+.env.local
+*.user
+
+# Python (if any)
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+env/
+
+# CUDA
+*.cu.o
+*.ptx
+*.fatbin
+*.cubin
+
+# Temporary files
+*.tmp
+*.temp
+*.cache
+*.lock
