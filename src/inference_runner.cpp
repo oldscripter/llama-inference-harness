@@ -1,4 +1,7 @@
+// @author Stanislav Talanov (oldscripter@gmail.com)
+
 #include "inference_runner.h"
+
 #include <iostream>
 #include <random>
 #include <chrono>
@@ -6,45 +9,37 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <llama-model.h>
 #include <psapi.h>
 #elif __linux__
 #include <sys/resource.h>
 #endif
 
-// ============================================================
-//  Хелпер для получения vocab из модели
-// ============================================================
-// ВНИМАНИЕ: Это компилируется, потому что llama_model полностью определён
-// в скомпилированной библиотеке, а не в заголовочном файле.
-// На этапе линковки всё будет работать.
-static const llama_vocab* get_vocab_from_ctx(llama_context* ctx) {
+// Helper to get vocab from model:
+static const llama_vocab* get_vocab_from_ctx(llama_context* ctx)
+{
     return &llama_get_model(ctx)->vocab;
 }
 
-// ============================================================
-//  Конструктор / Деструктор
-// ============================================================
-
 InferenceRunner::InferenceRunner(const InferenceConfig& config) 
     : config_(config), model_(nullptr), ctx_(nullptr), sampler_(nullptr), 
-      rng_(std::chrono::steady_clock::now().time_since_epoch().count()) {
+      rng_(std::chrono::steady_clock::now().time_since_epoch().count())
+{
     initBackend();
     loadModel();
     initSampler();
 }
 
-InferenceRunner::~InferenceRunner() {
+InferenceRunner::~InferenceRunner()
+{
     if (sampler_) llama_sampler_free(sampler_);
     if (ctx_) llama_free(ctx_);
     if (model_) llama_free_model(model_);
     llama_backend_free();
 }
 
-// ============================================================
-//  Инициализация бэкенда
-// ============================================================
-
-void InferenceRunner::initBackend() {
+void InferenceRunner::initBackend()
+{
     llama_backend_init();
     
     std::cout << "[INFO] Initializing backend: " << config_.backend << std::endl;
@@ -67,23 +62,17 @@ void InferenceRunner::initBackend() {
     }
 }
 
-// ============================================================
-//  Загрузка модели
-// ============================================================
-
-void InferenceRunner::loadModel() {
+void InferenceRunner::loadModel()
+{
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = config_.n_gpu_layers;
     
-    if (config_.backend == "cuda" || config_.backend == "metal") {
-        std::cout << "[INFO] Offloading " << config_.n_gpu_layers 
-                  << " layers to GPU" << std::endl;
-    }
+    if (config_.backend == "cuda" || config_.backend == "metal")
+        std::cout << "[INFO] Offloading " << config_.n_gpu_layers << " layers to GPU" << std::endl;
     
     model_ = llama_load_model_from_file(config_.model_path.c_str(), model_params);
-    if (!model_) {
+    if (!model_)
         throw std::runtime_error("Failed to load model: " + config_.model_path);
-    }
     
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = 2048;
@@ -92,9 +81,8 @@ void InferenceRunner::loadModel() {
     ctx_params.n_threads_batch = config_.n_threads;
     
     ctx_ = llama_new_context_with_model(model_, ctx_params);
-    if (!ctx_) {
+    if (!ctx_)
         throw std::runtime_error("Failed to create context");
-    }
     
     const llama_vocab* vocab = get_vocab_from_ctx(ctx_);
     
@@ -104,11 +92,8 @@ void InferenceRunner::loadModel() {
     std::cout << "[INFO] GPU layers used: " << config_.n_gpu_layers << std::endl;
 }
 
-// ============================================================
-//  Инициализация сэмплера
-// ============================================================
-
-void InferenceRunner::initSampler() {
+void InferenceRunner::initSampler()
+{
     llama_sampler_chain_params lparams = llama_sampler_chain_default_params();
     sampler_ = llama_sampler_chain_init(lparams);
     
@@ -127,45 +112,51 @@ void InferenceRunner::initSampler() {
     std::cout << "[INFO] Sampler initialized" << std::endl;
 }
 
-// ============================================================
-//  Токенизация (НОВЫЙ API: использует llama_vocab)
-// ============================================================
-
-std::vector<llama_token> InferenceRunner::tokenize(const std::string& text, bool add_bos) {
-    const llama_vocab* vocab = get_vocab_from_ctx(ctx_);
+std::vector<llama_token> InferenceRunner::tokenize(const std::string& text, bool add_bos)
+{
+    const llama_vocab* vocab = llama_model_get_vocab(model_);
+    if (!vocab)
+        throw std::runtime_error("Failed to get model vocabulary");
     
-    int n_tokens = llama_tokenize(vocab, text.c_str(), text.size(), nullptr, 0, add_bos, false);
-    if (n_tokens < 0) {
-        throw std::runtime_error("Failed to tokenize text");
-    }
+    // TODO: think about do I need this buffer below
+    // Preliminary we set buffer with large numbers of tokens:
+    const int max_tokens = 2048;
+    std::vector<llama_token> tokens(max_tokens);
     
-    std::vector<llama_token> tokens(n_tokens);
-    n_tokens = llama_tokenize(vocab, text.c_str(), text.size(), tokens.data(), tokens.size(), add_bos, false);
+    int n_tokens = llama_tokenize(vocab, text.c_str(), text.size(), 
+                                   tokens.data(), max_tokens, add_bos, false);
     
-    if (n_tokens < 0) {
-        throw std::runtime_error("Failed to tokenize text");
+    if (n_tokens < 0)
+    {
+        // If buffer is not enough - get it's actual size:
+        int needed = -n_tokens;
+        tokens.resize(needed);
+        n_tokens = llama_tokenize(vocab, text.c_str(), text.size(),
+                                   tokens.data(), needed, add_bos, false);
+        
+        if (n_tokens < 0)
+            throw std::runtime_error("Failed to tokenize text even with correct buffer size");
     }
     
     tokens.resize(n_tokens);
     return tokens;
 }
 
-// ============================================================
-//  Декодирование токена (НОВЫЙ API: использует llama_vocab)
-// ============================================================
-
-static std::string token_to_piece(const llama_vocab* vocab, llama_token token) {
+static std::string token_to_piece(const llama_vocab* vocab, llama_token token)
+{
     std::string result;
     result.resize(64);
     
     int n = llama_token_to_piece(vocab, token, &result[0], result.size(), 0, true);
     
-    if (n < 0) {
+    if (n < 0)
+    {
         result.resize(-n);
         n = llama_token_to_piece(vocab, token, &result[0], result.size(), 0, true);
     }
     
-    if (n > 0) {
+    if (n > 0)
+    {
         result.resize(n);
         return result;
     }
@@ -173,11 +164,8 @@ static std::string token_to_piece(const llama_vocab* vocab, llama_token token) {
     return "";
 }
 
-// ============================================================
-//  Замер памяти
-// ============================================================
-
-size_t InferenceRunner::getPeakMemoryUsage() {
+size_t InferenceRunner::getPeakMemoryUsage()
+{
 #ifdef __linux__
     struct rusage usage;
     getrusage(RUSAGE_SELF, &usage);
@@ -188,20 +176,17 @@ size_t InferenceRunner::getPeakMemoryUsage() {
     return usage.ru_maxrss;
 #elif _WIN32
     PROCESS_MEMORY_COUNTERS pmc;
-    if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
+    if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc)))
         return pmc.PeakWorkingSetSize;
-    }
+
     return 0;
 #else
     return 0;
 #endif
 }
 
-// ============================================================
-//  ГЛАВНАЯ ФУНКЦИЯ ИНФЕРЕНСА
-// ============================================================
-
-InferenceMetrics InferenceRunner::runInference(const std::string& prompt) {
+InferenceMetrics InferenceRunner::runInference(const std::string& prompt)
+{
     InferenceMetrics metrics;
     const llama_vocab* vocab = get_vocab_from_ctx(ctx_);
     
@@ -220,10 +205,9 @@ InferenceMetrics InferenceRunner::runInference(const std::string& prompt) {
     
     llama_batch batch = llama_batch_get_one(tokens.data(), tokens.size());
     
-    if (llama_decode(ctx_, batch)) {
+    if (llama_decode(ctx_, batch))
         throw std::runtime_error("Failed to process prompt");
-    }
-    
+
     auto end_prefill = std::chrono::high_resolution_clock::now();
     metrics.prefill_ms = std::chrono::duration<double, std::milli>(end_prefill - start_prefill).count();
     metrics.prefill_tps = (tokens.size() / metrics.prefill_ms) * 1000.0;
@@ -238,29 +222,33 @@ InferenceMetrics InferenceRunner::runInference(const std::string& prompt) {
     std::string result = prompt;
     bool ttft_measured = false;
     
-    for (int i = 0; i < config_.n_predict; i++) {
+    for (int i = 0; i < config_.n_predict; i++)
+    {
         llama_token new_token = llama_sampler_sample(sampler_, ctx_, -1);
         
-        // EOS check — НОВЫЙ API
-        if (new_token == llama_token_eos(vocab)) {
+        // EOS check
+        if (new_token == llama_token_eos(vocab))
+        {
             std::cout << "\n[INFO] EOS reached" << std::endl;
             break;
         }
         
         generated.push_back(new_token);
         
-        // Decode — НОВЫЙ API
+        // Decode
         std::string piece = token_to_piece(vocab, new_token);
         result += piece;
         std::cout << piece << std::flush;
         
         llama_batch next_batch = llama_batch_get_one(&new_token, 1);
-        if (llama_decode(ctx_, next_batch)) {
+        if (llama_decode(ctx_, next_batch))
+        {
             std::cerr << "\n[WARNING] Decode failed" << std::endl;
             break;
         }
         
-        if (!ttft_measured) {
+        if (!ttft_measured)
+        {
             auto ttft_end = std::chrono::high_resolution_clock::now();
             metrics.ttft_ms = std::chrono::duration<double, std::milli>(ttft_end - ttft_start).count();
             ttft_measured = true;
@@ -286,18 +274,18 @@ InferenceMetrics InferenceRunner::runInference(const std::string& prompt) {
     return metrics;
 }
 
-// ============================================================
-//  Статические методы
-// ============================================================
-
-bool InferenceRunner::isBackendAvailable(const std::string& backend) {
-    if (backend == "cuda") {
+bool InferenceRunner::isBackendAvailable(const std::string& backend)
+{
+    if (backend == "cuda")
+    {
 #ifdef GGML_USE_CUDA
         return true;
 #else
         return false;
 #endif
-    } else if (backend == "metal") {
+    } 
+    else if (backend == "metal")
+    {
 #ifdef GGML_USE_METAL
         return true;
 #else
@@ -307,7 +295,8 @@ bool InferenceRunner::isBackendAvailable(const std::string& backend) {
     return backend == "cpu";
 }
 
-std::string InferenceRunner::getGPUInfo() {
+std::string InferenceRunner::getGPUInfo()
+{
 #ifdef GGML_USE_CUDA
     return "CUDA: Available";
 #elif GGML_USE_METAL

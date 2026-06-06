@@ -1,16 +1,20 @@
+// @author Stanislav Talanov (oldscripter@gmail.com)
+
 #pragma once
 
 #include "llama.h"
+
 #include <string>
 #include <memory>
 #include <vector>
 #include <chrono>
 #include <random>
 
-struct InferenceConfig {
+struct InferenceConfig
+{
     std::string model_path;
-    std::string backend;      // "cpu", "cuda", "metal"
-    int n_gpu_layers = 99;    // Все слои на GPU по умолчанию
+    std::string backend;    // cpu, cuda, metal
+    int n_gpu_layers = 99;  // all layers - on GPU by default
     int n_threads = 4;
     int n_predict = 256;
     float temperature = 0.7f;
@@ -19,7 +23,8 @@ struct InferenceConfig {
     int seed = 1234;
 };
 
-struct InferenceMetrics {
+struct InferenceMetrics
+{
     double prefill_ms = 0;
     double generation_ms = 0;
     double ttft_ms = 0;
@@ -30,7 +35,8 @@ struct InferenceMetrics {
     int n_total_tokens = 0;
 };
 
-class InferenceRunner {
+class InferenceRunner
+{
 public:
     InferenceRunner(const InferenceConfig& config);
     ~InferenceRunner();

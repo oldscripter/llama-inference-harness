@@ -4,15 +4,6 @@ project(llama_inference_harness VERSION 1.0.0 LANGUAGES CXX C)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Content to be fetched:
-include(FetchContent)
-FetchContent_Declare(
-    cxxopts
-    GIT_REPOSITORY https://github.com/jarro2783/cxxopts.git
-    GIT_TAG v3.2.1
-)
-FetchContent_MakeAvailable(cxxopts)
-
 add_subdirectory(llama.cpp)
 
 add_executable(llama_harness
@@ -25,7 +16,7 @@ target_link_libraries(llama_harness PRIVATE llama)
 
 target_include_directories(llama_harness PRIVATE 
     ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/src
     ${cxxopts_SOURCE_DIR}/include
 )
 
