@@ -8,20 +8,6 @@ Production-ready C++ inference harness for **llama.cpp/ggml**, demonstrating mul
 
 ---
 
-## 🎯 What This Project Demonstrates
-
-This project was built to showcase **deep expertise** with `llama.cpp` and `ggml` inference engines for the **AI Inference Engineer** role at Tether. It demonstrates:
-
-| Skill | Implementation |
-|-------|----------------|
-| **llama.cpp/ggml integration** | Full C++17 wrapper with runtime backend selection |
-| **Multi-GPU deployment** | CUDA, Metal, CPU backends with layer offloading control |
-| **Performance optimization** | TTFT (Time To First Token), Prefill/Generation t/s, peak memory |
-| **Production readiness** | Clean CMake, error handling, benchmark suite |
-| **Low-level profiling** | `cudaEvent` timing, memory tracking, batch scheduling |
-
----
-
 ## 📊 Key Features
 
 - ✅ **Multi-backend support** — CPU, CUDA, Metal with runtime selection (`--backend`)
